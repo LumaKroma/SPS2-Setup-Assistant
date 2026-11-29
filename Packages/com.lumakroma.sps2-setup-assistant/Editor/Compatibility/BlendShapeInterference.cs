@@ -19,26 +19,38 @@ namespace LumaKroma.Sps2SetupAssistant.Editor.Compatibility
 
         private static IEnumerable<(Transform root, RuntimeAnimatorController controller)> ExpressionLayers(VRCAvatarDescriptor avatar)
         {
-            if (avatar.baseAnimationLayers != null)
+            var maLayers = MergeExpressionLayers(avatar, out bool replacesFx);
+            if (!replacesFx && avatar.baseAnimationLayers != null)
                 foreach (var layer in avatar.baseAnimationLayers)
                     if (layer.type == VRCAvatarDescriptor.AnimLayerType.FX && !layer.isDefault && layer.animatorController != null)
                         yield return (avatar.transform, layer.animatorController);
 
+            foreach (var layer in maLayers) yield return layer;
+        }
+
+        private static List<(Transform root, RuntimeAnimatorController controller)> MergeExpressionLayers(
+            VRCAvatarDescriptor avatar, out bool replacesFx)
+        {
+            var result = new List<(Transform root, RuntimeAnimatorController controller)>();
+            replacesFx = false;
             var mergeType = Type.GetType(MergeTypeName, false);
-            if (mergeType == null || !mergeType.IsPublic || !typeof(Component).IsAssignableFrom(mergeType)) yield break;
+            if (mergeType == null || !mergeType.IsPublic || !typeof(Component).IsAssignableFrom(mergeType)) return result;
             const BindingFlags fields = BindingFlags.Instance | BindingFlags.Public;
             var layerField = mergeType.GetField("layerType", fields);
             var controllerField = mergeType.GetField("animator", fields);
             var modeField = mergeType.GetField("pathMode", fields);
             var rootField = mergeType.GetField("relativePathRoot", fields);
-            if (layerField == null || controllerField == null || modeField == null) yield break;
+            var mergeModeField = mergeType.GetField("mergeAnimatorMode", fields);
+            if (layerField == null || controllerField == null || modeField == null) return result;
 
             foreach (var component in avatar.GetComponentsInChildren(mergeType, true).OfType<Component>())
             {
                 if (component.GetComponentInParent<VRCAvatarDescriptor>(true) != avatar ||
-                    !Equals(layerField.GetValue(component), VRCAvatarDescriptor.AnimLayerType.FX) ||
-                    !(controllerField.GetValue(component) is RuntimeAnimatorController controller) || controller == null)
+                    !Equals(layerField.GetValue(component), VRCAvatarDescriptor.AnimLayerType.FX))
                     continue;
+                // MA clears only the descriptor layer. Other MA FX entries are still merged.
+                if (mergeModeField?.GetValue(component)?.ToString() == "Replace") replacesFx = true;
+                if (!(controllerField.GetValue(component) is RuntimeAnimatorController controller) || controller == null) continue;
 
                 Transform root = null;
                 switch (modeField.GetValue(component)?.ToString())
@@ -54,12 +66,13 @@ namespace LumaKroma.Sps2SetupAssistant.Editor.Compatibility
                         break;
                 }
                 if (root != null && (root == avatar.transform || root.IsChildOf(avatar.transform)))
-                    yield return (root, controller);
+                    result.Add((root, controller));
             }
+            return result;
         }
 
         private static IEnumerable<(SkinnedMeshRenderer renderer, int index)> Bindings(
-            VRCAvatarDescriptor avatar, Transform root, AnimationClip clip, bool onlyAbsolute)
+            VRCAvatarDescriptor avatar, Transform root, AnimationClip clip, string[] localRendererPaths = null)
         {
             if (clip == null) yield break;
             foreach (var binding in AnimationUtility.GetCurveBindings(clip))
@@ -68,7 +81,10 @@ namespace LumaKroma.Sps2SetupAssistant.Editor.Compatibility
                     !binding.propertyName.StartsWith(PropertyPrefix, StringComparison.Ordinal)) continue;
                 string path = binding.path ?? "";
                 bool absolute = path.StartsWith("/", StringComparison.Ordinal);
-                if (!absolute && onlyAbsolute) continue;
+                if (!absolute && localRendererPaths != null &&
+                    (path.Length == 0 || Array.IndexOf(localRendererPaths, path) != Array.LastIndexOf(localRendererPaths, path) ||
+                     localRendererPaths.Any(other => other.EndsWith("/" + path, StringComparison.Ordinal))))
+                    continue;
                 var basis = absolute ? avatar.transform : root;
                 if (absolute) path = path.Substring(1);
                 var target = path.Length == 0 ? basis : basis.Find(path);
@@ -81,7 +97,7 @@ namespace LumaKroma.Sps2SetupAssistant.Editor.Compatibility
         }
 
         private static IEnumerable<(SkinnedMeshRenderer renderer, int index)> Driven(
-            VRCAvatarDescriptor avatar, SocketAnimationGroup group, bool onlyKnownPaths)
+            VRCAvatarDescriptor avatar, SocketAnimationGroup group, string[] localRendererPaths = null)
         {
             if (group?.actions == null) yield break;
             foreach (var action in group.actions)
@@ -93,7 +109,7 @@ namespace LumaKroma.Sps2SetupAssistant.Editor.Compatibility
                     if (index >= 0) yield return (action.renderer, index);
                 }
                 else if (action?.kind == DepthActionKind.AnimationClip && action.clip != null)
-                    foreach (var binding in Bindings(avatar, avatar.transform, action.clip, onlyKnownPaths))
+                    foreach (var binding in Bindings(avatar, avatar.transform, action.clip, localRendererPaths))
                         yield return binding;
             }
         }
@@ -142,13 +158,13 @@ namespace LumaKroma.Sps2SetupAssistant.Editor.Compatibility
         }
 
         private static IEnumerable<DepthActionSettings> Candidates(VRCAvatarDescriptor avatar,
-            SocketAnimationGroup group, ILookup<SkinnedMeshRenderer, int> expressions, HashSet<(SkinnedMeshRenderer, int)> excluded)
+            SocketAnimationGroup group, ILookup<SkinnedMeshRenderer, int> expressions, HashSet<(SkinnedMeshRenderer, int)> excluded, string[] localRendererPaths)
         {
-            foreach (var bucket in Driven(avatar, group, true).Distinct().GroupBy(b => b.renderer))
+            foreach (var bucket in Driven(avatar, group, localRendererPaths).Distinct().GroupBy(b => b.renderer))
             {
                 var renderer = bucket.Key;
                 var mesh = renderer.sharedMesh;
-                if (!mesh.isReadable || mesh.vertexCount == 0 || mesh.vertexCount > VertexLimit ||
+                if (mesh.vertexCount == 0 || mesh.vertexCount > VertexLimit ||
                     renderer.GetComponentInParent<VRCAvatarDescriptor>(true) != avatar) continue;
                 var options = expressions[renderer].Where(i => !excluded.Contains((renderer, i))).Distinct().OrderBy(i => i).ToArray();
                 if (options.Length == 0) continue;
@@ -182,10 +198,10 @@ namespace LumaKroma.Sps2SetupAssistant.Editor.Compatibility
             try {
                 expressions = ExpressionLayers(avatar).Distinct()
                     .SelectMany(layer => layer.controller.animationClips.Distinct()
-                        .SelectMany(clip => Bindings(avatar, layer.root, clip, false)))
+                        .SelectMany(clip => Bindings(avatar, layer.root, clip)))
                     .Distinct().ToLookup(x => x.renderer, x => x.index);
             } catch (Exception error) when (OptionalFailure(error)) { return; }
-            var excluded = new HashSet<(SkinnedMeshRenderer, int)>(parts.SelectMany(p => p.EffectiveAnimationGroups()).SelectMany(g => Driven(avatar, g, false)));
+            var excluded = new HashSet<(SkinnedMeshRenderer, int)>(parts.SelectMany(p => p.EffectiveAnimationGroups()).SelectMany(g => Driven(avatar, g)));
             ProtectSdkShapes(avatar, excluded);
             foreach (var p in parts.Where(p => p.animationModelVersion == 1))
                 foreach (var g in p.EffectiveAnimationGroups().Where(g => g.mouthNeutralEnabled && g.mouthNeutral?.renderer != null))
@@ -195,6 +211,15 @@ namespace LumaKroma.Sps2SetupAssistant.Editor.Compatibility
                         excluded.Add((r, r.sharedMesh.GetBlendShapeIndex(g.mouthNeutral.shape)));
                 }
 
+            // Fury resolves relative clip paths from the socket up through its ancestors.
+            // Before generation, use the avatar-relative target only if no other renderer
+            // could shadow it. For ambiguous paths, the clip can use an explicit / path.
+            var localRendererPaths = enabled.Any(x => x.group.actions.Any(a => a?.kind == DepthActionKind.AnimationClip && a.clip != null))
+                ? avatar.GetComponentsInChildren<SkinnedMeshRenderer>(true)
+                    .Where(r => r.GetComponentInParent<VRCAvatarDescriptor>(true) == avatar)
+                    .Select(r => AnimationUtility.CalculateTransformPath(r.transform, avatar.transform)).ToArray()
+                : Array.Empty<string>();
+
             foreach (var (part, group) in enabled)
             {
                 if (!Sps3AnimationGroupNative.CanWriteOptional(part, group.kind, out _) ||
@@ -202,7 +227,7 @@ namespace LumaKroma.Sps2SetupAssistant.Editor.Compatibility
                 AnimationClip clip = null;
                 try
                 {
-                    foreach (var binding in Candidates(avatar, group, expressions, excluded))
+                    foreach (var binding in Candidates(avatar, group, expressions, excluded, localRendererPaths))
                     {
                         if (!CustomBlendShapeOutput.TryHoldBinding(avatar, binding, out string path)) continue;
                         clip ??= new AnimationClip { name = "SPS BlendShape Interference " + group.id, frameRate = 60, wrapMode = WrapMode.ClampForever };

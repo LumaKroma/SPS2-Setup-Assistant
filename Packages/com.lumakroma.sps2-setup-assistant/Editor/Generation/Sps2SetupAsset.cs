@@ -406,7 +406,7 @@ namespace LumaKroma.Sps2SetupAssistant.Editor.Generation
             }
         }
 
-        // Project an imported 1.2.0 draft for explicit fresh regeneration only.
+        // Project an imported SPS2 draft for explicit SPS3 regeneration only.
         // Older current-format drafts have no legacy origin and remain authoritative.
         private static void InitializeUpgradeDraft(SetupSettings draft, string savedJson, IList<string> missing)
         {
@@ -423,10 +423,9 @@ namespace LumaKroma.Sps2SetupAssistant.Editor.Generation
 
             foreach (var part in draft.parts) {
                 parts.TryGetValue(part.id, out var raw);
-                // Even version 0 or an explicitly empty group list in a newer Setup is saved input.
-                if (part.animationModelVersion != 0 || raw != null &&
-                    (raw.Element("animationModelVersion") != null || raw.Element("animationGroups") != null ||
-                     raw.Element("animationEnabled") != null)) continue;
+                // SPS2 beta snapshots serialize the unused model-zero fields as 0/false/[].
+                // They carry the same flat settings as 1.2.0, not explicit SPS3 choices.
+                if (part.animationModelVersion != 0 || !HasFlatLegacyAnimation(raw)) continue;
                 // A part added in the window already has its own authoring values.
                 FullSetupCatalog.InitializeNewSps3Depth(part, raw == null || raw.Element("range") != null,
                     raw == null || raw.Element("units") != null);
@@ -437,6 +436,18 @@ namespace LumaKroma.Sps2SetupAssistant.Editor.Generation
                     foreach (var field in new[] { ":renderer", ":object", ":clip", ":customBlendShapeClip" })
                         if (missing.Contains(part.id + ":" + i + field)) missing.Add(group.ReferenceKey(part.id, i) + field);
             }
+        }
+
+        private static bool HasFlatLegacyAnimation(XElement raw)
+        {
+            if (raw == null) return true;
+            var version = raw.Element("animationModelVersion");
+            var enabled = raw.Element("animationEnabled");
+            var groups = raw.Element("animationGroups");
+            return version == null && enabled == null && groups == null ||
+                (string)version?.Attribute("type") == "number" && version.Value == "0" &&
+                (string)enabled?.Attribute("type") == "boolean" && enabled.Value == "false" &&
+                (string)groups?.Attribute("type") == "array" && !groups.HasElements;
         }
 
         private static State ReadState(string json)

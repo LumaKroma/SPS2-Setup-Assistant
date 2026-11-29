@@ -36,9 +36,14 @@ namespace LumaKroma.Sps2SetupAssistant.Editor
                 g.kind != SocketAnimationKind.Active && g.interferenceClip != null))
             {
                 var hold = group.Copy();
-                hold.depthSettings.radiusWeightEnabled = false;
-                hold.depthSettings.radiusKeepNative = false;
-                hold.depthSettings.radiusFull = hold.depthSettings.radiusZero = 0;
+                // The automatic Depth hold must share the opening's radius gate.
+                // Keep it as a separate clip so it cannot change the source action's playback mode.
+                if (group.kind != SocketAnimationKind.Depth)
+                {
+                    hold.depthSettings.radiusWeightEnabled = false;
+                    hold.depthSettings.radiusKeepNative = false;
+                    hold.depthSettings.radiusFull = hold.depthSettings.radiusZero = 0;
+                }
                 hold.actions = new List<DepthActionSettings> { InterferenceAction(group) };
                 yield return hold;
             }

@@ -106,6 +106,10 @@ namespace LumaKroma.Sps2SetupAssistant.Editor.Model
                 var depth = SocketAnimationSettings.NewDepthForPart(part.id, part.custom);
                 if (keepRange) depth.range = part.range;
                 if (keepUnits) depth.units = part.units;
+                // Only fresh SPS3 settings and an explicit SPS2 upgrade use these defaults.
+                // Keep field and copy defaults unchanged for saved SPS2/SPS3 settings.
+                depth.radiusWeightEnabled = true;
+                group.interferenceEnabled = true;
                 group.depthSettings = depth;
             }
         }
