@@ -29,10 +29,9 @@ namespace LumaKroma.Sps2SetupAssistant.Editor.Compatibility
 
                 if (existing == null && !reviewed && UseUnreviewedBasic(false, preview ? FuryMinimalSps3Probe.AvailableForPreview(out basicIssue) : FuryMinimalSps3Probe.Available(out basicIssue)))
                     return new Route { Mode = FuryFeatureOutputPlan.Mode.NativeBasicSps3, Reason = "この Fury 版の高度機能は未検証のため、基本 Socket のみ作成します。", Validated = true };
-                var contract = existing == null || (preview && existing.settings.family == settings.family &&
-                    existing.AuthoringContract == SpsAuthoringContract.Sps3Beta14)
-                    ? SpsAuthoringCompatibility.SelectContract(settings.family, existing, preview, preview)
-                    : existing.AuthoringContract;
+                var contract = preview
+                    ? SpsAuthoringCompatibility.SelectPreviewContract(settings.family, existing)
+                    : existing == null ? SpsAuthoringCompatibility.SelectContract(settings.family, null) : existing.AuthoringContract;
                 if (preview) FuryPreviewEnvironmentCache.Require(settings.family, contract);
                 else using (SpsBackend.Use(settings.family)) using (SpsAuthoringCompatibility.Use(contract))
                     VrcFuryCompatibility.RequireVersion();

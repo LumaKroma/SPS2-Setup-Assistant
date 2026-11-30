@@ -42,6 +42,11 @@ namespace LumaKroma.Sps2SetupAssistant.Editor.Compatibility
             }
             return family == SpsFamily.VrcFury && (preview ? FuryMinimalSps3Probe.AvailableForPreview(out _) : ReviewedSps3Installed) ? SpsAuthoringContract.Sps3Beta14 : SpsAuthoringContract.LegacySps2;
         }
+        // The window edits the next output. In-place Apply still uses the scene root's contract.
+        internal static SpsAuthoringContract SelectPreviewContract(SpsFamily family, Sps2SetupContext existing) =>
+            CanRegenerateLegacy(family, existing, preview: true) ? SpsAuthoringContract.Sps3Beta14 :
+                SelectContract(family, existing, regenerateLegacy: true, preview: true);
+
         internal static bool CanRegenerateLegacy(SpsFamily family, Sps2SetupContext existing, bool preview = false) =>
             family == SpsFamily.VrcFury && existing != null && (preview ? FuryMinimalSps3Probe.AvailableForPreview(out _) : ReviewedSps3Installed) &&
             existing.settings.family == SpsFamily.VrcFury && existing.AuthoringContract == SpsAuthoringContract.LegacySps2;
@@ -69,7 +74,11 @@ namespace LumaKroma.Sps2SetupAssistant.Editor.Compatibility
         }
         internal static VrcFuryCapabilities ForSelection(SpsFamily family, VRCAvatarDescriptor avatar, bool preview = false)
         {
-            try { return VrcFuryCapabilities.ForAuthoring(family, SelectContract(family, FullSetupGenerator.Find(avatar), true, preview), preview); }
+            try {
+                var existing = FullSetupGenerator.Find(avatar);
+                var contract = preview ? SelectPreviewContract(family, existing) : SelectContract(family, existing, true);
+                return VrcFuryCapabilities.ForAuthoring(family, contract, preview);
+            }
             catch { return VrcFuryCapabilities.For(family); } // Ambiguous/missing ownership never enables Apply.
         }
 
@@ -218,7 +227,8 @@ namespace LumaKroma.Sps2SetupAssistant.Editor.Compatibility
             if (avatar == null) return null; // Existing avatar-selection notice owns this case.
             try {
                 var existing = FullSetupGenerator.Find(avatar);
-                var contract = SelectContract(settings.family, existing, true, contractAlreadyVerified);
+                var contract = contractAlreadyVerified ? SelectPreviewContract(settings.family, existing) :
+                    SelectContract(settings.family, existing, true);
                 if (!contractAlreadyVerified) RequireVersion(settings.family, contract);
                 if (contract == SpsAuthoringContract.LegacySps2) return null;
                 using var selection = Use(contract);

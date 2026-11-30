@@ -259,8 +259,7 @@ namespace LumaKroma.Sps2SetupAssistant.Editor
                 if (legacySetupNotice.State == Sps3LegacySetupState.NeedsInspection)
                     EditorGUILayout.HelpBox(legacySetupNotice.Message(UiLanguage), MessageType.Warning);
                 DrawFamilySelection();
-                if (legacySetupNotice.State == Sps3LegacySetupState.VerifiedLegacySetup && !draftCannotLoad &&
-                    SpsAuthoringCompatibility.ReviewedSps3Installed)
+                if (ShouldShowLegacyResetGuide())
                     EditorGUILayout.HelpBox(L("SPS2 Setup Assistantで設定したプレハブが読み込まれています。SPS3用の推奨設定を使うには、下の「すべての設定を初期値に戻す」を押してください。"), MessageType.Info);
                 DrawResetSettings();
                 scroll = EditorGUILayout.BeginScrollView(scroll);
@@ -277,6 +276,11 @@ namespace LumaKroma.Sps2SetupAssistant.Editor
                 GUILayout.Space(8);
             }
         }
+        internal bool ShouldShowLegacyResetGuide() =>
+            legacySetupNotice.State == Sps3LegacySetupState.VerifiedLegacySetup && !draftCannotLoad &&
+            settings.family == SpsFamily.VrcFury && SpsAuthoringCompatibility.ReviewedSps3Installed &&
+            legacySetupNotice.Identity != legacyOrigin.resetNoticeIdentity;
+
         private void DrawResetSettings()
         {
             using (new EditorGUI.DisabledScope(descriptor == null || draftCannotLoad || EditorApplication.isPlayingOrWillChangePlaymode))
@@ -294,10 +298,16 @@ namespace LumaKroma.Sps2SetupAssistant.Editor
             EndBlendPreview();
             var defaults = SettingsForAvatar(null);
             FullSetupCatalog.DetectMouth(defaults, avatar);
+            // Acknowledge this source setup without touching the prefab. The acknowledgement
+            // travels with the draft so closing and reopening does not restore the guide.
+            RefreshLegacySetupNotice();
+            var resetNoticeIdentity = legacySetupNotice.State == Sps3LegacySetupState.VerifiedLegacySetup &&
+                defaults.family == SpsFamily.VrcFury && SpsAuthoringCompatibility.ReviewedSps3Installed
+                ? legacySetupNotice.Identity : null;
             Change(() => {
                 settings = defaults;
                 nameEditors.Clear();
-                legacyOrigin = default;
+                legacyOrigin = new Sps2SetupStorage.LegacyDraftOrigin { resetNoticeIdentity = resetNoticeIdentity };
                 menuSelectionError = null;
             });
             SetMessage(L("Setup設定を初期値に戻しました。"), true);
@@ -627,11 +637,17 @@ namespace LumaKroma.Sps2SetupAssistant.Editor
                         basicNative = BasicNativeForDrawing;
                         canEditAnimation = basicNative || (!LimitedOutputForDrawing && DepthCapabilitiesForDrawing.Depth);
                         usesAnimationGroups = canEditAnimation && (basicNative || Sps3ControlsForDrawing || part.animationModelVersion != 0);
-                        if (usesAnimationGroups)
+                        if (canEditAnimation)
                         {
-                            bool animation = EditorGUILayout.ToggleLeft(L("アニメーション"), part.AnimationEnabled, GUILayout.Width(130));
-                            if (animation != part.AnimationEnabled)
-                                Change(() => { part.InitializeAnimationGroups(); part.animationEnabled = animation; });
+                            bool currentAnimation = usesAnimationGroups ? part.AnimationEnabled : part.depth;
+                            bool animation = EditorGUILayout.ToggleLeft(L("アニメーション"), currentAnimation, GUILayout.Width(130));
+                            if (animation != currentAnimation)
+                            {
+                                if (usesAnimationGroups)
+                                    Change(() => { part.InitializeAnimationGroups(); part.animationEnabled = animation; });
+                                else
+                                    Change(() => { part.depth = animation; if (animation && part.actions.Count == 0) part.actions.Add(new DepthActionSettings()); });
+                            }
                         }
                         bool editing = IsNameEditing(part);
                         bool nextEditing = EditorGUILayout.ToggleLeft(new GUIContent(L("表示名変更"), L("オフにするとメニュー言語の標準名へ戻ります。")), editing,
@@ -658,18 +674,11 @@ namespace LumaKroma.Sps2SetupAssistant.Editor
                     if (part.AnimationEnabled) DrawAnimationGroups(part, basicNative);
                     return;
                 }
-                using (new SettingsIndent())
+                if (part.depth)
                 {
-                    bool depth = EditorGUILayout.ToggleLeft(L("深度アクション"), part.depth);
-                    if (depth != part.depth)
-                        Change(() => { part.depth = depth; if (depth && part.actions.Count == 0) part.actions.Add(new DepthActionSettings()); });
-                    if (part.depth)
-                        using (new SettingsIndent())
-                        {
-                            DrawRange(part);
-                            foreach (var action in part.actions.ToArray()) DrawAction(part, action);
-                            if (GUILayout.Button("＋", GUILayout.Width(28))) Change(() => part.actions.Add(new DepthActionSettings()));
-                        }
+                    DrawRange(part);
+                    foreach (var action in part.actions.ToArray()) DrawAction(part, action);
+                    if (GUILayout.Button("＋", GUILayout.Width(28))) Change(() => part.actions.Add(new DepthActionSettings()));
                 }
             }
         }

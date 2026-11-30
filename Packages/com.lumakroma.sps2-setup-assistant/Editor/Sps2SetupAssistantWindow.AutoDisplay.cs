@@ -312,7 +312,7 @@ namespace LumaKroma.Sps2SetupAssistant.Editor
             if (settings == null || settings.family != SpsFamily.VrcFury || !FuryMinimalSps3Probe.AvailableForPreview(out _)) return false;
             try {
                 root = FullSetupGenerator.Find(descriptor);
-                return root == null || root.AuthoringContract == SpsAuthoringContract.Sps3Beta14;
+                return SpsAuthoringCompatibility.SelectPreviewContract(settings.family, root) == SpsAuthoringContract.Sps3Beta14;
             } catch { return false; }
         }
         private AutoDisplaySnapshot GetAutoDisplaySnapshot()

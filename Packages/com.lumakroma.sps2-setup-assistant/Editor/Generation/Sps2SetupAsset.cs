@@ -146,6 +146,7 @@ namespace LumaKroma.Sps2SetupAssistant.Editor.Generation
         [Serializable] internal struct LegacyDraftOrigin {
             public string identity;
             public bool autoFromScene;
+            public string resetNoticeIdentity;
 
             internal SetupSettings ForRegeneration(string currentIdentity, SetupSettings input, bool savedAuto,
                 string savedJson, ref string[] unresolved)
