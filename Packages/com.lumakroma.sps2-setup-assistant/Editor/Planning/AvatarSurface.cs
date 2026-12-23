@@ -27,7 +27,8 @@ namespace LumaKroma.Sps2SetupAssistant.Editor.Planning
                     return triangles = mesh.triangles;
                 }
             }
-            public Snapshot(SkinnedMeshRenderer renderer, int sampleShape = -1, float sampleWeight = 0)
+            public Snapshot(SkinnedMeshRenderer renderer, int sampleShape = -1, float sampleWeight = 0, int excludedShape = -1) : this(renderer, sampleShape, sampleWeight, excludedShape, null) { }
+            public Snapshot(SkinnedMeshRenderer renderer, int sampleShape, float sampleWeight, int excludedShape, HashSet<int> excludedShapes)
             {
                 this.renderer = renderer;
                 mesh = new Mesh { hideFlags = HideFlags.HideAndDontSave };
@@ -43,7 +44,7 @@ namespace LumaKroma.Sps2SetupAssistant.Editor.Planning
                     {
                         string name = renderer.sharedMesh.GetBlendShapeName(i);
                         bool hideUnderClothing = name.StartsWith("Shrink", StringComparison.OrdinalIgnoreCase);
-                        skin.SetBlendShapeWeight(i, i == sampleShape ? sampleWeight : hideUnderClothing ? 0 : renderer.GetBlendShapeWeight(i));
+                        skin.SetBlendShapeWeight(i, i == sampleShape ? sampleWeight : (hideUnderClothing || i == excludedShape || (excludedShapes?.Contains(i) ?? false)) ? 0 : renderer.GetBlendShapeWeight(i));
                     }
                     skin.BakeMesh(mesh, true);
                 }
@@ -70,9 +71,23 @@ namespace LumaKroma.Sps2SetupAssistant.Editor.Planning
                 : avatar.GetComponentsInChildren<SkinnedMeshRenderer>(true).SelectMany(r => r.bones);
             return BreastBoneResolver.Resolve(bones, torso, left);
         }
-        public AvatarSurface(VRCAvatarDescriptor avatar)
+        public AvatarSurface(VRCAvatarDescriptor avatar) : this(avatar, null) { }
+        private readonly SetupSettings measurementSettings;
+        internal static string MeshId(Mesh mesh)
+        {
+            return mesh && UnityEditor.AssetDatabase.TryGetGUIDAndLocalFileIdentifier(mesh, out string guid, out long id)
+                ? guid + "/" + id.ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
+        }
+        internal static HashSet<int> Exclusions(Mesh mesh, SetupSettings settings)
+        {
+            if (settings == null || !settings.MeasurementKeys().Any()) return null;
+            var id = MeshId(mesh);
+            return id == null ? null : new HashSet<int>(settings.MeasurementKeys().Where(k => k.mesh == id && !string.IsNullOrEmpty(k.name)).Select(k => mesh.GetBlendShapeIndex(k.name)).Where(i => i >= 0));
+        }
+        public AvatarSurface(VRCAvatarDescriptor avatar, SetupSettings settings)
         {
             this.avatar = avatar;
+            measurementSettings = settings;
             var animator = avatar.GetComponent<Animator>();
             var major = new[] { HumanBodyBones.Hips, HumanBodyBones.Chest, HumanBodyBones.LeftUpperLeg, HumanBodyBones.RightUpperLeg,
                 HumanBodyBones.LeftHand, HumanBodyBones.RightHand, HumanBodyBones.LeftFoot, HumanBodyBones.RightFoot }
@@ -109,20 +124,177 @@ namespace LumaKroma.Sps2SetupAssistant.Editor.Planning
                 Debug.LogWarning("SPS surface measurement skipped: invalid or singular renderer transform.", renderer);
                 return null;
             }
-            if (!snapshots.TryGetValue(renderer, out var snapshot)) snapshots.Add(renderer, snapshot = new Snapshot(renderer));
+            if (!snapshots.TryGetValue(renderer, out var snapshot)) snapshots.Add(renderer, snapshot = new Snapshot(renderer, -1, 0, -1, Exclusions(renderer.sharedMesh, measurementSettings)));
             return snapshot;
         }
         public bool Ray(Vector3 center, Vector3 outward, float reach, out Vector3 point, SkinnedMeshRenderer renderer = null)
             => Ray(center, outward, reach, out point, out _, renderer);
         public bool Ray(Vector3 center, Vector3 outward, float reach, out Vector3 point, out Vector3 normal, SkinnedMeshRenderer renderer = null)
         {
+            return RayOn(Get(renderer != null ? renderer : body), center, outward, reach, out point, out normal);
+        }
+
+        private static bool RayOn(Snapshot snapshot, Vector3 center, Vector3 outward, float reach, out Vector3 point, out Vector3 normal)
+        {
             point = center; normal = outward.normalized;
-            var snapshot = Get(renderer != null ? renderer : body);
             if (snapshot == null || outward.sqrMagnitude < .000001f) return false;
             outward.Normalize();
             if (!snapshot.collider.Raycast(new Ray(center + outward * reach, -outward), out var hit, reach * 2)) return false;
             point = hit.point; normal = hit.normal.normalized; return true;
         }
+        internal string MeasurementMeshId
+        {
+            get
+            {
+                return body ? MeshId(body.sharedMesh) : null;
+            }
+        }
+
+        internal bool PelvicRay(Vector3 center, Vector3 outward, float reach, out Vector3 point, out Vector3 normal)
+        {
+            return Ray(center, outward, reach, out point, out normal);
+        }
+
+        // Offer measured alternatives. An identical corrective sculpt may express a user's
+        // intended body shape, so only an explicit selection affects placement.
+        internal IEnumerable<string> ActivePelvicMeasurementShapes()
+        {
+            if (MeasurementMeshId == null) yield break;
+            var mesh = body.sharedMesh;
+            for (int index = 0; index < mesh.blendShapeCount; index++)
+            {
+                string name = mesh.GetBlendShapeName(index);
+                if (body.GetBlendShapeWeight(index) != 0 && !name.StartsWith("Shrink", StringComparison.OrdinalIgnoreCase))
+                    yield return name;
+            }
+        }
+
+        internal Dictionary<string, float> PelvicAlternatives()
+        {
+            var result = new Dictionary<string, float>();
+            if (MeasurementMeshId == null || !HumanoidSnapshot.TryCapture(avatar, out var skeleton, out _)) return result;
+            var baseline = Get(body);
+            if (baseline == null) return result;
+            float height = BodyBasisBuilder.Build(skeleton).Height;
+            var hips = avatar.GetComponent<Animator>().GetBoneTransform(HumanBodyBones.Hips);
+            if (!hips || height <= 0) return result;
+            var frame = avatar.transform;
+            foreach (int index in Enumerable.Range(0, body.sharedMesh.blendShapeCount))
+            {
+                string shape = body.sharedMesh.GetBlendShapeName(index);
+                if (body.GetBlendShapeWeight(index) == 0 || shape.StartsWith("Shrink", StringComparison.OrdinalIgnoreCase)) continue;
+                using var trial = new Snapshot(body, excludedShape: index);
+                float delta = 0;
+                foreach (float offset in new[] { -.055f, .012f })
+                {
+                    var center = hips.position + frame.forward * (offset * height);
+                    if (!RayOn(trial, center, -frame.up, height * .2f, out var after, out _)) continue;
+                    bool hadHit = RayOn(baseline, center, -frame.up, height * .2f, out var before, out _);
+                    if (!hadHit) before = hips.position + frame.forward * (offset < 0 ? -.06f : .06f) * height;
+                    delta = Mathf.Max(delta, Vector3.Distance(before, after));
+                }
+                if (delta < height * .002f) continue;
+                float radius = height * .25f;
+                bool localChange = false;
+                for (int i = 0; i < trial.world.Length; i++)
+                {
+                    if ((trial.world[i] - hips.position).sqrMagnitude > radius * radius) continue;
+                    if ((trial.world[i] - baseline.world[i]).sqrMagnitude <= height * height * .000004f) continue;
+                    localChange = true;
+                    break;
+                }
+                if (localChange && CollapsesPelvis(body.sharedMesh, index, trial.world, hips.position, height)) result.Add(shape, delta);
+            }
+            return result;
+        }
+
+        // Evaluate the authored 100% frame in mesh space; seams and disconnected islands
+        // are sampled only along their own triangle edges.
+        private static bool CollapsesPelvis(Mesh mesh, int shape, Vector3[] neutralWorld, Vector3 hips, float height)
+        {
+            int frame = 0;
+            while (frame < mesh.GetBlendShapeFrameCount(shape) && mesh.GetBlendShapeFrameWeight(shape, frame) != 100f) frame++;
+            if (frame == mesh.GetBlendShapeFrameCount(shape)) return false;
+            var neutral = mesh.vertices;
+            var delta = new Vector3[neutral.Length];
+            mesh.GetBlendShapeFrameVertices(shape, frame, delta, null, null);
+            var tris = mesh.triangles;
+            int count = 0, belowFive = 0, belowTen = 0, belowFifteen = 0;
+            float radiusSq = height * height * .0625f;
+            float epsilon = mesh.bounds.size.magnitude * 0.00001f;
+            for (int i = 0; i < tris.Length; i += 3)
+            {
+                for (int j = 0; j < 3; j++)
+                {
+                    int a = tris[i+j], b = tris[i+(j+1)%3];
+                    if ((neutralWorld[a]-hips).sqrMagnitude > radiusSq || (neutralWorld[b]-hips).sqrMagnitude > radiusSq) continue;
+                    if (delta[a].sqrMagnitude <= epsilon*epsilon && delta[b].sqrMagnitude <= epsilon*epsilon) continue;
+                    var edge = neutral[b]-neutral[a];
+                    float lengthSq = edge.sqrMagnitude;
+                    if (lengthSq <= epsilon * epsilon) continue;
+                    float finalSq = (edge + (delta[b] - delta[a])).sqrMagnitude;
+                    count++;
+                    if (finalSq <= lengthSq * .0025f) belowFive++;
+                    if (finalSq <= lengthSq * .01f) belowTen++;
+                    if (finalSq <= lengthSq * .0225f) belowFifteen++;
+                }
+            }
+            // Require broad collapse across the moving patch, with some boundary edges allowed.
+            return count >= 24 && belowFive > count / 2 && belowTen > count * 8 / 10 && belowFifteen > count * 9 / 10 && CollapsedIslands(neutral, delta, tris, neutralWorld, hips, radiusSq, epsilon);
+        }
+
+        // Connected moving islands must contract as a whole. Short internal edges alone
+        // also occur when two nearly rigidly separated clusters retain a long bridge.
+        private static bool CollapsedIslands(Vector3[] vertices, Vector3[] delta, int[] triangles,
+            Vector3[] neutralWorld, Vector3 hips, float radiusSq, float epsilon)
+        {
+            int[] parent = new int[vertices.Length];
+            for (int i = 0; i < parent.Length; i++) parent[i] = delta[i].sqrMagnitude > epsilon * epsilon ? i : -1;
+            int Root(int i)
+            {
+                while (i != parent[i]) { parent[i] = parent[parent[i]]; i = parent[i]; }
+                return i;
+            }
+            for (int t = 0; t < triangles.Length; t += 3)
+            {
+                for (int j = 0; j < 3; j++)
+                {
+                    int a = triangles[t+j], b = triangles[t+(j+1)%3];
+                    if (parent[a] >= 0 && parent[b] >= 0) parent[Root(b)] = Root(a);
+                }
+            }
+            var regions = new Dictionary<int, Region>();
+            for (int i = 0; i < parent.Length; i++)
+            {
+                if (parent[i] < 0) continue;
+                int root = Root(i);
+                if (!regions.TryGetValue(root, out var region)) {
+                    region = new Region { before = new Bounds(vertices[i], Vector3.zero),
+                        after = new Bounds(vertices[i]+delta[i], Vector3.zero) };
+                    regions.Add(root, region);
+                }
+                region.before.Encapsulate(vertices[i]); region.after.Encapsulate(vertices[i]+delta[i]);
+                region.count++;
+                region.near |= (neutralWorld[i]-hips).sqrMagnitude <= radiusSq;
+            }
+            bool verified = false;
+            foreach (var region in regions.Values)
+            {
+                if (!region.near) continue;
+                float extent = region.before.size.magnitude;
+                if (extent <= epsilon) continue;
+                if (region.after.size.magnitude > extent * .1f) return false;
+                verified |= region.count >= 3;
+            }
+            return verified;
+        }
+        private sealed class Region
+        {
+            internal Bounds before, after;
+            internal int count;
+            internal bool near;
+        }
+
         public bool Mouth(out Vector3 point)
         {
             point = Vector3.zero;
@@ -239,7 +411,7 @@ namespace LumaKroma.Sps2SetupAssistant.Editor.Planning
             }
             bool Opening(float fraction, out float center) {
                 center = 0;
-                using var sample = new Snapshot(face, index, fraction * action.weight);
+                using var sample = new Snapshot(face, index, fraction * action.weight, -1, Exclusions(face.sharedMesh, measurementSettings));
                 float low = float.PositiveInfinity, high = float.NegativeInfinity;
                 for (int x=0; x<3; x++) {
                     int first=-1, last=-1, start=-1;

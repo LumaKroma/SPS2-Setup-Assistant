@@ -1,4 +1,4 @@
-using LumaKroma.Sps2SetupAssistant.Editor.Localization;
+﻿using LumaKroma.Sps2SetupAssistant.Editor.Localization;
 using static LumaKroma.Sps2SetupAssistant.Editor.Localization.Sps2Localization;
 using System;
 using System.Linq;
@@ -507,6 +507,71 @@ namespace LumaKroma.Sps2SetupAssistant.Editor
             }
         }
 
+        private void DrawPelvicMeasurement()
+        {
+            if (!descriptor) return;
+            bool ja = UiLanguage == DisplayLanguage.Japanese;
+            string title = ja ? "Shrinkキー手動指定" : "Shrink shapes (manual)";
+            var selected = settings.MeasurementKeys().Select(k => k.name).ToArray();
+            string summary = selected.Length == 0 ? (ja ? "指定なし" : "None") : selected[0] + (selected.Length > 1 ? "  +" + (selected.Length-1) : "");
+            var rect = EditorGUILayout.GetControlRect();
+            rect = EditorGUI.PrefixLabel(rect, new GUIContent(title, ja ? "位置推定が合わない場合に指定します。測定中だけ選択キーを0として扱います。" : "For inaccurate placement. Selected keys are sampled at zero during measurement."));
+            if (EditorGUI.DropdownButton(rect, new GUIContent(summary, string.Join(", ", selected)), FocusType.Keyboard))
+                PopupWindow.Show(rect, BuildPelvicSearch(ja, rect.width));
+        }
+
+        private BlendShapeSearchPopup BuildPelvicSearch(bool ja, float width)
+        {
+            using var surface = new Planning.AvatarSurface(descriptor);
+            var owner = descriptor;
+            var config = settings;
+            var mesh = surface.MeasurementMeshId;
+            var strict = surface.PelvicAlternatives();
+            var entries = new System.Collections.Generic.Dictionary<string, SetupSettings.MeasurementKey>(StringComparer.Ordinal);
+            void Entry(string id, string name, string label) {
+                if (id == null || string.IsNullOrEmpty(name) || entries.Values.Any(k => k.mesh == id && k.name == name)) return;
+                while (entries.ContainsKey(label)) label += " #";
+                entries[label] = new SetupSettings.MeasurementKey { mesh = id, name = name };
+            }
+            foreach (var n in strict.Keys.OrderByDescending(n => strict[n]).Concat(surface.ActivePelvicMeasurementShapes().OrderBy(n => n, StringComparer.Ordinal)))
+                Entry(mesh,n,n);
+            foreach (var renderer in descriptor.GetComponentsInChildren<SkinnedMeshRenderer>(true)) {
+                var source = renderer.sharedMesh;
+                var id = Planning.AvatarSurface.MeshId(source);
+                if (id == null) continue;
+                for (int i=0;i<source.blendShapeCount;i++) {
+                    string n = source.GetBlendShapeName(i);
+                    if (renderer.GetBlendShapeWeight(i)!=0 && !n.StartsWith("Shrink",StringComparison.OrdinalIgnoreCase))
+                        Entry(id,n,id == mesh ? n : n + "  [" + renderer.name + "]");
+                }
+            }
+            foreach (var k in settings.MeasurementKeys()) Entry(k.mesh,k.name,k.name);
+            var names = entries.Keys.ToArray();
+            bool Current() => owner && descriptor == owner && settings == config;
+            bool Toggle(string name)
+            {
+                if (!Current()) return false;
+                var list = settings.MeasurementKeys().ToList();
+                if (string.IsNullOrEmpty(name)) list.Clear();
+                else if (!list.Remove(entries[name])) list.Add(entries[name]);
+                Change(() => {
+                    var bodyKeys = list.Where(k => k.mesh == mesh).Select(k => k.name).ToList();
+                    settings.pelvicMeasurementMesh = bodyKeys.Count == 0 ? null : mesh;
+                    settings.pelvicMeasurementShape = bodyKeys.FirstOrDefault();
+                    settings.additionalPelvicMeasurementShapes = bodyKeys.Skip(1).ToList();
+                    settings.otherMeasurementKeys = list.Where(k => k.mesh != mesh).ToList();
+                });
+                return true;
+            }
+            string Label(string n)
+            {
+                if (n == "") return ja ? "指定なし（すべて解除）" : "None (clear all)";
+                bool on = settings.MeasurementKeys().Contains(entries[n]);
+                return (on ? "✓  " : "　 ") + n + "    " + (strict.ContainsKey(n) ? (ja ? "厳密候補" : "Strict candidate") : (ja ? "手動指定" : "Manual"));
+            }
+            return new BlendShapeSearchPopup(new BlendShapeSelection(names, null, Current, Toggle, true), width, Label);
+        }
+
         private void DrawOptions()
         {
             GUILayout.Space(20);
@@ -521,7 +586,8 @@ namespace LumaKroma.Sps2SetupAssistant.Editor
             if (settings.penetration && DepthCapabilitiesForDrawing.Path && DepthCapabilitiesForDrawing.Collapse)
                 using (new SettingsIndent())
                     CompatibleToggle(L("首付近で太さを0にする"), !settings.showInternalThickness, v => settings.showInternalThickness = !v, true);
-            if (Sps3ControlsForDrawing) DrawSpsMenuDestination();
+            DrawPelvicMeasurement();
+            if (Sps3ControlsForDrawing || settings.family == SpsFamily.SpsForNdmf) DrawSpsMenuDestination();
             if (Sps3ControlsForDrawing)
                 Sps3Toggle("ソケットの状態を保存", settings.sps3PolicyVersion >= 1 && settings.sps3SaveSockets, v => settings.sps3SaveSockets = v);
             GUILayout.Space(20);

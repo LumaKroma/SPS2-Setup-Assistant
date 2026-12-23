@@ -53,7 +53,7 @@ namespace LumaKroma.Sps2SetupAssistant.Editor.Generation
             if (!HumanoidSnapshot.TryCapture(avatar, out var snapshot, out var captureError))
                 throw LocalCandidateBlocked(captureError);
             var basis = BodyBasisBuilder.Build(snapshot);
-            using var surface = new AvatarSurface(avatar);
+            using var surface = new AvatarSurface(avatar, requested);
             // Missing non-Local optional parts are admitted only when both old/requested
             // placement still skip them. Never silently repair a missing retained Local slot.
             var included = requestedProof.parts.Where(p => p.included).ToArray();

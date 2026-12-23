@@ -346,6 +346,21 @@ namespace LumaKroma.Sps2SetupAssistant.Editor.Generation
             string.IsNullOrEmpty(AssetDatabase.GUIDToAssetPath(identity))
                 ? SpsAuthoringContract.LegacySps2 : ReadAuthoringContract(identity);
 
+        internal static string NativeMenuDestination(VRCAvatarDescriptor avatar)
+        {
+            var paths = SpsBackend.AllSockets(avatar.gameObject)
+                .Where(s => SpsBackend.FamilyOf(s) == SpsFamily.SpsForNdmf)
+                .Select(s => TryToken(VrcFuryCompatibility.ReadIdentity(s), out var id, out _) ? id : null)
+                .Where(id => !string.IsNullOrEmpty(id)).Distinct()
+                .Select(id => AssetDatabase.LoadAssetAtPath<Sps2SetupAsset>(AssetDatabase.GUIDToAssetPath(id)))
+                .Where(asset => asset != null && !string.IsNullOrEmpty(asset.stateJson))
+                .Select(asset => ReadState(asset.stateJson).settings)
+                .Where(s => s != null && s.family == SpsFamily.SpsForNdmf && !string.IsNullOrEmpty(s.ndmfMenuPath))
+                .Select(s => s.ndmfMenuPath).Distinct().ToArray();
+            if (paths.Length > 1) throw new InvalidOperationException("Multiple SPS menu destinations on this avatar.");
+            return paths.FirstOrDefault();
+        }
+
         private static Sps2SetupAsset LoadAsset(string identity)
         {
             var asset = AssetDatabase.LoadAssetAtPath<Sps2SetupAsset>(AssetDatabase.GUIDToAssetPath(identity));

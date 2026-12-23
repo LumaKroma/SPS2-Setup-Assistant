@@ -11,15 +11,19 @@ namespace LumaKroma.Sps2SetupAssistant.Editor
         private const float HeaderHeight = 30;
         private readonly BlendShapeSelection selection;
         private readonly float width;
+        private readonly System.Func<string,string> describe;
+        private readonly bool multiple;
         private readonly SearchField search = new SearchField();
         private readonly BlendShapeImeGuard ime = new BlendShapeImeGuard();
         private Vector2 scroll;
         private GUIStyle rowStyle;
         private bool revealHighlight = true;
         private int pressedRow = -1;
-        internal BlendShapeSearchPopup(BlendShapeSelection selection, float width)
+        internal BlendShapeSearchPopup(BlendShapeSelection selection, float width, System.Func<string,string> describe = null)
         {
             this.selection = selection;
+            this.describe = describe;
+            multiple = describe != null;
             this.width = Mathf.Clamp(width, 280, 560);
         }
         public override Vector2 GetWindowSize() => new Vector2(width, HeaderHeight +
@@ -60,7 +64,7 @@ namespace LumaKroma.Sps2SetupAssistant.Editor
                 else if (enter && selection.HighlightedRow >= 0)
                 {
                     selection.Confirm(selection.HighlightedRow);
-                    e.Use(); editorWindow.Close(); return;
+                    e.Use(); if (!multiple) editorWindow.Close(); else editorWindow.Repaint(); return;
                 }
             }
             GUI.Label(new Rect(6, 5, 45, 20), L("検索"));
@@ -88,7 +92,7 @@ namespace LumaKroma.Sps2SetupAssistant.Editor
                 if (row == selection.HighlightedRow)
                     EditorGUI.DrawRect(rowRect, EditorGUIUtility.isProSkin ? new Color(.17f, .35f, .55f) : new Color(.55f, .73f, .9f));
                 string name = row == 0 ? L("未設定") : selection.NameAtRow(row);
-                GUI.Label(new Rect(6, rowRect.y, rowRect.width - 8, rowRect.height), new GUIContent(name, name), rowStyle);
+                GUI.Label(new Rect(6, rowRect.y, rowRect.width - 8, rowRect.height), new GUIContent(describe == null ? name : describe(selection.NameAtRow(row)), name), rowStyle);
                 if (pointerInViewport && e.button == 0 && rowRect.Contains(e.mousePosition))
                 {
                     if (e.type == EventType.MouseDown) { pressedRow = row; e.Use(); }
@@ -99,7 +103,7 @@ namespace LumaKroma.Sps2SetupAssistant.Editor
                 GUI.Label(new Rect(6, RowHeight, contentWidth - 8, RowHeight), L("一致するシェイプがありません"), EditorStyles.miniLabel);
             GUI.EndScrollView();
             if (e.rawType == EventType.MouseUp) pressedRow = -1;
-            if (clicked >= 0) { selection.Confirm(clicked); editorWindow.Close(); }
+            if (clicked >= 0) { selection.Confirm(clicked); if (!multiple) editorWindow.Close(); else editorWindow.Repaint(); }
         }
     }
 }

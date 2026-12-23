@@ -1,8 +1,29 @@
 {
   "name": "LumaKroma.Sps2SetupAssistant.NdmfMenu",
-  "references": ["LumaKroma.Sps2SetupAssistant.Editor", "nadena.dev.ndmf"],
-  "includePlatforms": ["Editor"],
+  "references": [
+    "LumaKroma.Sps2SetupAssistant.Editor",
+    "nadena.dev.ndmf",
+    "nadena.dev.modular-avatar.core",
+    "VRC.SDK3A"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
   "autoReferenced": true,
-  "defineConstraints": ["LUMAKROMA_SPS2_HAS_NATIVE_NDMF"],
-  "versionDefines": [{"name": "nadena.dev.ndmf", "expression": "1.11.0", "define": "LUMAKROMA_SPS2_HAS_NATIVE_NDMF"}]
+  "defineConstraints": [
+    "LUMAKROMA_SPS2_HAS_NATIVE_NDMF",
+    "SPS_SETUP_HAS_SPSNDMF"
+  ],
+  "versionDefines": [
+    {
+      "name": "nadena.dev.ndmf",
+      "expression": "1.11.0",
+      "define": "LUMAKROMA_SPS2_HAS_NATIVE_NDMF"
+    },
+    {
+      "name": "net.nrzk.spsndmf",
+      "expression": "0.0.0",
+      "define": "SPS_SETUP_HAS_SPSNDMF"
+    }
+  ]
 }

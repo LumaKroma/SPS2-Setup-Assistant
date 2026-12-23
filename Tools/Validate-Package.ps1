@@ -48,7 +48,7 @@ foreach ($relativePath in $requiredFiles) {
 
 $manifest = Get-Content -Raw -LiteralPath $manifestPath | ConvertFrom-Json
 Assert-Condition ($manifest.name -eq 'com.lumakroma.sps2-setup-assistant') 'Unexpected package ID.'
-Assert-Condition ($manifest.version -eq '2.0.1') 'Unexpected release version.'
+Assert-Condition ($manifest.version -eq '2.0.2-beta.1') 'Unexpected release version.'
 Assert-Condition ($manifest.unity -eq '2022.3') 'Unexpected Unity version.'
 Assert-Condition ($manifest.license -eq 'MIT') 'Package license must be MIT.'
 Assert-Condition ($manifest.vpmDependencies.'com.vrchat.avatars' -eq '>=3.10.4 <4.0.0') 'Unexpected VRChat SDK range.'
@@ -95,7 +95,7 @@ $maTestsAssemblyPath = Join-Path $packageRoot 'Tests\Editor\ModularAvatar\LumaKr
 $coreAssembly = Get-Content -Raw -LiteralPath $coreAssemblyPath | ConvertFrom-Json
 $maAssembly = Get-Content -Raw -LiteralPath $maAssemblyPath | ConvertFrom-Json
 $maTestsAssembly = Get-Content -Raw -LiteralPath $maTestsAssemblyPath | ConvertFrom-Json
-$coreSourceFiles = @($sourceFiles | Where-Object { $_.FullName -notlike '*\Editor\ModularAvatar\*' -and $_.FullName -notlike '*\Compatibility\Ndmf\*' })
+$coreSourceFiles = @($sourceFiles | Where-Object { $_.FullName -notlike '*\Editor\ModularAvatar\*' -and $_.FullName -notlike '*\Compatibility\Ndmf\*' -and $_.FullName -notlike '*\Editor\NdmfMenu\*' })
 $coreSource = ($coreSourceFiles | ForEach-Object { Get-Content -Raw -LiteralPath $_.FullName }) -join "`n"
 $maSourceFiles = @($sourceFiles | Where-Object { $_.FullName -like '*\Editor\ModularAvatar\*' })
 $maSource = ($maSourceFiles | ForEach-Object { Get-Content -Raw -LiteralPath $_.FullName }) -join "`n"
@@ -142,7 +142,7 @@ Assert-Condition ($compatibility.Contains('CreateArmatureLink')) 'Public attachm
 # No exemption for a directory, an assembly, another lookup, or changed source.
 $reviewedNonPublic = @{
     'Editor/Compatibility/OwnedNativeMenuAuthoring.cs' = 'adacdc3dffc6fe878d134154e9b187ea505f7b6c0532ef8d4f89c9f6055c4cf4'
-    'Editor/Compatibility/SpsMenuDestination.cs' = '14a4749dfd44dcacf9d3fe226c6dfb600c53d4eddd3da94da01058453fc36679'
+    'Editor/Compatibility/SpsMenuDestination.cs' = 'a42384c35476d6d3d58db535d1ccbf846313d5f3783c148befec8293e71b16a3'
     'Editor/Compatibility/Sps3MenuLayoutSources.cs' = '8be428670c83550cc34f43d346f3d735b4d6b7e303e3c723ef5bb5c4a265604e'
 }
 foreach ($file in $compatibilityFiles) {

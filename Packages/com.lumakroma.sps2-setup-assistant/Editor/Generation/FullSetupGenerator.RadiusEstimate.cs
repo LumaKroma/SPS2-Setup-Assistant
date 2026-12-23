@@ -20,7 +20,7 @@ namespace LumaKroma.Sps2SetupAssistant.Editor.Generation
             // The preview and saved radius describe the same visible authoring-scene geometry.
             if(part.IsFingerRing) throw new InvalidOperationException("指輪の自動補正は未検証です。");
             if(!HumanoidSnapshot.TryCapture(avatar,out var snapshot,out var error))throw new InvalidOperationException(error);
-            using var surface=new AvatarSurface(avatar);
+            using var surface=new AvatarSurface(avatar, settings);
             var placement=Place(part,avatar,BodyBasisBuilder.Build(snapshot),surface);
             if(placement==null||placement.first==null||placement.second!=null)throw new InvalidOperationException("Socket 配置を確定できません。");
             // Validate the source hierarchy without interpreting nonuniform scale as a radius.

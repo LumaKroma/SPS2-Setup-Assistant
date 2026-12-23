@@ -29,6 +29,23 @@ namespace LumaKroma.Sps2SetupAssistant
         public int displayNamesVersion;
         public List<SocketSettings> parts = new List<SocketSettings>();
         public bool penetration = true;
+        public string pelvicMeasurementMesh;
+        public string pelvicMeasurementShape;
+        public List<string> additionalPelvicMeasurementShapes = new List<string>();
+        [Serializable] public struct MeasurementKey { public string mesh, name; }
+        public List<MeasurementKey> otherMeasurementKeys = new List<MeasurementKey>();
+        public IEnumerable<MeasurementKey> MeasurementKeys()
+        {
+            foreach (var n in PelvicShapes()) yield return new MeasurementKey { mesh = pelvicMeasurementMesh, name = n };
+            if (otherMeasurementKeys != null) foreach (var k in otherMeasurementKeys) yield return k;
+        }
+        public IEnumerable<string> PelvicShapes()
+        {
+            if (!string.IsNullOrEmpty(pelvicMeasurementShape)) yield return pelvicMeasurementShape;
+            if (additionalPelvicMeasurementShapes != null)
+                foreach (var name in additionalPelvicMeasurementShapes)
+                    if (!string.IsNullOrEmpty(name) && name != pelvicMeasurementShape) yield return name;
+        }
         // Missing in older snapshots: false keeps their previously enabled Collapse.
         public bool showInternalThickness;
         public bool autoMode = true;
@@ -36,6 +53,7 @@ namespace LumaKroma.Sps2SetupAssistant
         // Zero means historical saved settings. Never initialize recommendations during deserialization.
         public int sps3PolicyVersion;
         public string sps3MenuPath = "";
+        public string ndmfMenuPath = "";
         public bool sps3AutoAvailable, sps3AutoDefaultOn, sps3AutoSaved, sps3SaveSockets;
         public bool sps3LegacyAvailable, sps3LegacyDefaultOn, sps3LegacySaved;
         // Policy 2: master affects emitted flags only; subordinate choices remain stored.
@@ -85,9 +103,12 @@ namespace LumaKroma.Sps2SetupAssistant
         public SetupSettings Copy()
         {
             var copy = new SetupSettings { family = family, menuLanguage = menuLanguage, displayNamesVersion = displayNamesVersion,
+                pelvicMeasurementMesh = pelvicMeasurementMesh, pelvicMeasurementShape = pelvicMeasurementShape,
+                otherMeasurementKeys = new List<MeasurementKey>(otherMeasurementKeys ?? new List<MeasurementKey>()),
+                additionalPelvicMeasurementShapes = new List<string>(additionalPelvicMeasurementShapes ?? new List<string>()),
                 penetration = penetration, showInternalThickness = showInternalThickness, autoMode = autoMode,
                 legacy = legacy, localOnly = localOnly, modularAvatar = modularAvatar,
-                sps3AutoEligibilityVersion = sps3AutoEligibilityVersion, sps3PolicyVersion = sps3PolicyVersion, sps3AutoAvailable = sps3AutoAvailable, sps3MenuPath = sps3MenuPath,
+                sps3AutoEligibilityVersion = sps3AutoEligibilityVersion, sps3PolicyVersion = sps3PolicyVersion, sps3AutoAvailable = sps3AutoAvailable, sps3MenuPath = sps3MenuPath, ndmfMenuPath = ndmfMenuPath,
                 sps3AutoDefaultOn = sps3AutoDefaultOn, sps3AutoSaved = sps3AutoSaved, sps3SaveSockets = sps3SaveSockets,
                 sps3LegacyAvailable = sps3LegacyAvailable, sps3LegacyDefaultOn = sps3LegacyDefaultOn, sps3LegacySaved = sps3LegacySaved,
                 sps3LegacyMaster=sps3LegacyMaster, sps3LegacyPlugs=sps3LegacyPlugs, sps3LegacySockets=sps3LegacySockets,

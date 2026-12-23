@@ -208,7 +208,7 @@ namespace LumaKroma.Sps2SetupAssistant.Editor.Generation
                 var center = p.first.position + forward * h * (anal ? -.055f : .012f);
                 var outward = -up;
                 direction = outward;
-                if (surface.Ray(center, outward, h * .2f, out point, out var normal))
+                if (surface.PelvicRay(center, outward, h * .2f, out point, out var normal))
                 {
                     direction = Vector3.ProjectOnPlane(normal, right).normalized;
                     p.position = point + (anal ? direction * h * .003f : Vector3.zero);
@@ -714,7 +714,7 @@ namespace LumaKroma.Sps2SetupAssistant.Editor.Generation
                 FullSetupCatalog.UpgradeDisplayNames(settings);
                 if (settings.parts.GroupBy(p => p.id).Any(g => string.IsNullOrEmpty(g.Key) || g.Count() != 1))
                     throw new InvalidOperationException(L("部位の識別子が重複または欠落しています。"));
-                using var surface = new AvatarSurface(avatar);
+                using var surface = new AvatarSurface(avatar, settings);
                 if (!surface.HasBody) warnings.Add(L("体の表面を特定できませんでした。ボーンを基準に配置したため、位置と向きを確認してください。"));
                 var placements = new Dictionary<string, Placement>();
                 foreach (var part in settings.parts.Where(p => p.included))

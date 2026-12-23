@@ -69,7 +69,7 @@ namespace LumaKroma.Sps2SetupAssistant.Editor.Generation
                 selected = effective;
                 if (!HumanoidSnapshot.TryCapture(avatar, out var snapshot, out var error)) throw new InvalidOperationException(error);
                 var basis = BodyBasisBuilder.Build(snapshot);
-                using var surface = new AvatarSurface(avatar);
+                using var surface = new AvatarSurface(avatar, selected);
                 var parts = new List<MigrationPart>(); var replaced = new HashSet<Component>();
                 // The preflight staging group is always reverted before touching the user's components.
                 Undo.IncrementCurrentGroup(); group = Undo.GetCurrentGroup(); Undo.SetCurrentGroupName(UndoName);

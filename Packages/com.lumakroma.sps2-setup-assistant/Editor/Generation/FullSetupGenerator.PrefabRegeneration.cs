@@ -21,7 +21,7 @@ namespace LumaKroma.Sps2SetupAssistant.Editor.Generation
             if (!HumanoidSnapshot.TryCapture(root.avatar, out var snapshot, out var error))
                 throw new InvalidOperationException(error);
             var basis = BodyBasisBuilder.Build(snapshot);
-            using var surface = new AvatarSurface(root.avatar);
+            using var surface = new AvatarSurface(root.avatar, root.settings);
             foreach (var generated in root.sockets)
             {
                 var part = root.settings.parts.Single(p => p.id == generated.id);

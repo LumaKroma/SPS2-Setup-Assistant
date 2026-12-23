@@ -62,7 +62,7 @@ namespace LumaKroma.Sps2SetupAssistant.Editor.Generation
                 throw new InvalidOperationException("この配置更新は単一の通常 Socket のみ対応します。既存データは変更していません。");
             if (!HumanoidSnapshot.TryCapture(avatar, out var humanoid, out var error)) throw new InvalidOperationException(error);
             Placement placement;
-            using (var surface = new AvatarSurface(avatar)) placement = Place(included[0], avatar, BodyBasisBuilder.Build(humanoid), surface);
+            using (var surface = new AvatarSurface(avatar, draft)) placement = Place(included[0], avatar, BodyBasisBuilder.Build(humanoid), surface);
             var constraint = generated.anchor.GetComponent<ParentConstraint>();
             if (placement == null || placement.first == null || placement.second != null || constraint == null ||
                 !constraint.enabled || !constraint.constraintActive || constraint.sourceCount != 1 ||

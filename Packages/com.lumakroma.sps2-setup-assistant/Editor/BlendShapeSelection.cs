@@ -7,6 +7,7 @@ namespace LumaKroma.Sps2SetupAssistant.Editor
     internal sealed class BlendShapeSelection
     {
         private readonly string[] names;
+        private readonly bool multiple;
         private readonly string current;
         private readonly Func<bool> isCurrent;
         private readonly Func<string, bool> commit;
@@ -18,12 +19,13 @@ namespace LumaKroma.Sps2SetupAssistant.Editor
         internal bool Closed { get; private set; }
         internal bool IsCurrent => !Closed && isCurrent();
         internal string Query => query;
-        internal BlendShapeSelection(string[] names, string current, Func<bool> isCurrent, Func<string, bool> commit)
+        internal BlendShapeSelection(string[] names, string current, Func<bool> isCurrent, Func<string, bool> commit, bool multiple = false)
         {
             this.names = (string[])names.Clone();
             this.current = current ?? "";
             this.isCurrent = isCurrent;
             this.commit = commit;
+            this.multiple = multiple;
             SetQuery("");
         }
         internal string NameAtRow(int row) => row == 0 ? "" : names[matches[row - 1]];
@@ -52,7 +54,7 @@ namespace LumaKroma.Sps2SetupAssistant.Editor
         internal bool Confirm(int row)
         {
             if (!IsCurrent || row < 0 || row >= RowCount) return false;
-            Closed = true;
+            Closed = !multiple;
             return commit(NameAtRow(row));
         }
         internal void Cancel() { Closed = true; }

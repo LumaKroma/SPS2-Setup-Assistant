@@ -128,7 +128,7 @@ namespace LumaKroma.Sps2SetupAssistant.Editor
                     if (root.GetComponentInParent<VRCAvatarDescriptor>() != avatar) return false;
                     var node = Type.GetType("nadena.dev.modular_avatar.core.menu.MenuNodesUnder" + MaRuntime, false);
                     if (node != null && node.GetConstructor(new[] { typeof(GameObject) }) != null)
-                        children = Activator.CreateInstance(node, root);
+                        children = Activator.CreateInstance(node, new object[] { root });
                 }
                 matches.AddRange(rows.Where(row => {
                     var candidate = Source(row.key);
@@ -141,6 +141,24 @@ namespace LumaKroma.Sps2SetupAssistant.Editor
             if (paths.Length != 1) return false;
             parent = paths[0];
             return true;
+        }
+
+        internal static UnityEngine.Object InstallationParent(VRCAvatarDescriptor avatar, string path)
+        {
+            var rows = Collect(avatar, out _);
+            var matches = rows.Where(row => row.path == path).ToArray();
+            if (matches.Length != 1)
+                throw new InvalidOperationException("SPS menu destination missing or ambiguous: " + path);
+            var key = Source(matches[0].key);
+            if (rows.Count(row => Equals(Source(row.key), key)) != 1)
+                throw new InvalidOperationException("Multiple menu paths share this destination: " + path);
+            if (key is VRCExpressionsMenu asset) return asset;
+            var children = Type.GetType("nadena.dev.modular_avatar.core.menu.MenuNodesUnder" + MaRuntime, false);
+            var constructor = children?.GetConstructor(new[] { typeof(GameObject) });
+            if (constructor != null && children.IsInstanceOfType(key))
+                foreach (var transform in avatar.GetComponentsInChildren<Transform>(true))
+                    if (Equals(key, constructor.Invoke(new object[]{transform.gameObject}))) return transform;
+            throw new InvalidOperationException("Unsupported SPS menu destination: " + path);
         }
 
         internal static string[] Parents(VRCAvatarDescriptor avatar) =>

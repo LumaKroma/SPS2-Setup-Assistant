@@ -49,6 +49,7 @@ namespace LumaKroma.Sps2SetupAssistant.Editor
             ObjectId(avatar);
             Add(((int)setup.family).ToString());
             Add(part.id);
+            foreach (var binding in setup.MeasurementKeys()) { Add(binding.mesh); Add(binding.name); }
             Add(part.custom ? "custom" : "built-in");
             ObjectId(part.target);
             var actions = group.actions == null ? null : GenerationWarningPolicy.OutputActions(part, group);
@@ -90,7 +91,8 @@ namespace LumaKroma.Sps2SetupAssistant.Editor
             }
             if (HasCompetingAction(setup, group, source))
                 throw new InvalidOperationException("別のアクションとの合成を安全に推定できません。");
-            foreach (var shape in shapes) if (source.GetBlendShapeWeight(shape.Key) != 0)
+            var excluded = LumaKroma.Sps2SetupAssistant.Editor.Planning.AvatarSurface.Exclusions(source.sharedMesh, setup);
+            foreach (var shape in shapes) if (source.GetBlendShapeWeight(shape.Key) != 0 && !(excluded?.Contains(shape.Key) ?? false))
                 throw new InvalidOperationException("現在の BlendShape が有効です。複合変形を推定しません。");
             FullSetupGenerator.RequireRadiusFrame(source.transform.localToWorldMatrix);
             var worldToSocket=FullSetupGenerator.RadiusEstimateFrame(avatar,setup,part,regenerate);
@@ -107,7 +109,7 @@ namespace LumaKroma.Sps2SetupAssistant.Editor
                 // Measure on the visible face, retaining unrelated expression weights at both endpoints.
                 // The selected shapes start at zero as checked above.
                 for (int i = 0; i < mesh.blendShapeCount; ++i) {
-                    float weight = source.GetBlendShapeWeight(i);
+                    float weight = (excluded?.Contains(i) ?? false) ? 0 : source.GetBlendShapeWeight(i);
                     if (float.IsNaN(weight) || float.IsInfinity(weight))
                         throw new InvalidOperationException("現在の BlendShape が有効です。複合変形を推定しません。");
                     if (weight != 0) copy.SetBlendShapeWeight(i, weight);

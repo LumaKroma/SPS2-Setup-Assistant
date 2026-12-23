@@ -12,16 +12,22 @@ namespace LumaKroma.Sps2SetupAssistant.Editor
         [System.NonSerialized] private string checkedMenuPath;
         [System.NonSerialized] private bool savedMenuIsRelocated;
 
+        private static string MenuPath(SetupSettings draft) => draft.family == SpsFamily.SpsForNdmf ? draft.ndmfMenuPath : draft.sps3MenuPath;
+
         private void SetMenuDestination(string path)
         {
-            if (SpsMenuDestination.IsRelocatedDescendant(path))
+            if (settings.family != SpsFamily.SpsForNdmf && SpsMenuDestination.IsRelocatedDescendant(path))
             {
                 menuSelectionError = L("ルートの SPS・Holes・Sockets の下は指定できません。直前の設定を保持しました。");
                 Repaint();
                 return;
             }
             menuSelectionError = null;
-            if (path != (settings.sps3MenuPath ?? "")) Change(() => settings.sps3MenuPath = path);
+            if (path != (MenuPath(settings) ?? "")) Change(() =>
+            {
+                if (settings.family == SpsFamily.SpsForNdmf) settings.ndmfMenuPath = path;
+                else settings.sps3MenuPath = path;
+            });
             Repaint();
         }
 
@@ -29,7 +35,7 @@ namespace LumaKroma.Sps2SetupAssistant.Editor
         {
             if (this == null || avatar != descriptor || !ReferenceEquals(settings, draft)) return;
             if (SpsMenuDestination.TryResolveParent(avatar, selection, out var parent))
-                SetMenuDestination(SpsMenuDestination.AtParent(parent, draft.sps3MenuPath));
+                SetMenuDestination(SpsMenuDestination.AtParent(parent, MenuPath(draft)));
             else
             {
                 menuSelectionError = L("アバター内のサブメニューを1つ特定できません。メニューの一覧から選んでください。");
@@ -39,13 +45,13 @@ namespace LumaKroma.Sps2SetupAssistant.Editor
 
         private void DrawSpsMenuDestination()
         {
-            if (!Sps3OwnedGlobalOptions.SupportsMenuPath)
+            if (settings.family != SpsFamily.SpsForNdmf && !Sps3OwnedGlobalOptions.SupportsMenuPath)
             {
                 if (!string.IsNullOrWhiteSpace(settings.sps3MenuPath))
                     EditorGUILayout.HelpBox(L("この Fury では既定のメニュー位置を使います。"), MessageType.Info);
                 return;
             }
-            string previous = settings.sps3MenuPath ?? "";
+            string previous = MenuPath(settings) ?? "";
             string parent = SpsMenuDestination.ParentOf(previous);
             var row = EditorGUILayout.GetControlRect();
             var value = EditorGUI.PrefixLabel(row, new GUIContent(L("追加先")));
@@ -79,9 +85,9 @@ namespace LumaKroma.Sps2SetupAssistant.Editor
             }
             if (!string.IsNullOrEmpty(menuSelectionError))
                 EditorGUILayout.HelpBox(menuSelectionError, MessageType.Warning);
-            else if (savedMenuIsRelocated)
+            else if (settings.family != SpsFamily.SpsForNdmf && savedMenuIsRelocated)
                 EditorGUILayout.HelpBox(L("保存済みのパスは Fury が移動するルートの内側です。再生成前に別の親を選んでください。"), MessageType.Warning);
-            else if (!string.IsNullOrWhiteSpace(settings.sps3MenuPath) && settings.sps3MenuPath != "SPS")
+            else if (settings.family != SpsFamily.SpsForNdmf && !string.IsNullOrWhiteSpace(settings.sps3MenuPath) && settings.sps3MenuPath != "SPS")
                 EditorGUILayout.HelpBox(L("Fury は既存のルート SPS・Holes・Sockets の内容も指定先へ移します。"), MessageType.Info);
         }
 
@@ -97,14 +103,14 @@ namespace LumaKroma.Sps2SetupAssistant.Editor
                 if (this != null && avatar == descriptor && ReferenceEquals(settings, draft))
                     SetMenuDestination(path);
             }
-            string active = SpsMenuDestination.ParentOf(draft.sps3MenuPath);
+            string active = SpsMenuDestination.ParentOf(MenuPath(draft));
             menu.AddItem(new GUIContent(L("アバターのルートメニュー")), active.Length == 0,
-                () => Choose(SpsMenuDestination.AtParent("", draft.sps3MenuPath)));
+                () => Choose(SpsMenuDestination.AtParent("", MenuPath(draft))));
             foreach (var parent in SpsMenuDestination.Parents(avatar))
             {
-                var target = SpsMenuDestination.AtParent(parent, draft.sps3MenuPath);
+                var target = SpsMenuDestination.AtParent(parent, MenuPath(draft));
                 var label = new GUIContent(parent.Replace(@"\/", "／") + "/" + L("ここに追加"));
-                if (SpsMenuDestination.IsRelocatedDescendant(target)) menu.AddDisabledItem(label);
+                if (draft.family != SpsFamily.SpsForNdmf && SpsMenuDestination.IsRelocatedDescendant(target)) menu.AddDisabledItem(label);
                 else menu.AddItem(label, parent == active, () => Choose(target));
             }
             menu.ShowAsContext();

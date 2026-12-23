@@ -79,7 +79,7 @@ namespace LumaKroma.Sps2SetupAssistant.Editor.Generation
                     throw new InvalidOperationException("Part identifiers are missing or duplicated.");
                 var basis = BodyBasisBuilder.Build(snapshot);
                 var placements = new List<KeyValuePair<SocketSettings, Placement>>();
-                using (var surface = new AvatarSurface(avatar))
+                using (var surface = new AvatarSurface(avatar, settings))
                     foreach (var part in selected) {
                         var placement = Place(part, avatar, basis, surface);
                         if (placement != null && placement.first != null)

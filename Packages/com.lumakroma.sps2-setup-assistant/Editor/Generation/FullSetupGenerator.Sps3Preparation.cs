@@ -58,7 +58,7 @@ namespace LumaKroma.Sps2SetupAssistant.Editor.Generation
             if (!preflight.CanPrepare) throw new InvalidOperationException(string.Join(",", preflight.InputBlockers));
             if (!HumanoidSnapshot.TryCapture(avatar, out var humanoid, out var error)) throw new InvalidOperationException(error);
             var basis = BodyBasisBuilder.Build(humanoid);
-            using var surface = new AvatarSurface(avatar);
+            using var surface = new AvatarSurface(avatar, settings);
             var result = new List<Sps3PreparedPlacement>();
             foreach (var part in settings.parts.Where(p => p.included))
             {
@@ -88,7 +88,7 @@ namespace LumaKroma.Sps2SetupAssistant.Editor.Generation
         {
             if (!HumanoidSnapshot.TryCapture(avatar, out var humanoid, out var error)) throw new InvalidOperationException(error);
             var basis = BodyBasisBuilder.Build(humanoid);
-            using var surface = new AvatarSurface(avatar);
+            using var surface = new AvatarSurface(avatar, settings);
             foreach (var part in settings.parts.Where(p => p.included)) {
                 if (part.IsFingerRing) continue; // Dual-joint constraint; calibration is reused/computed in Apply.
                 var placement = Place(part, avatar, basis, surface, scaleValidationOnly: true);
